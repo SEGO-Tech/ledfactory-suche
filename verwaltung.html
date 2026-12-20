@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEDFactory-Suche – Verwaltung</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f7;color:#222}
+  header{background:#4c9c9b;color:#fff;padding:14px 24px}
+  header h1{margin:0;font-size:20px}
+  main{max-width:1100px;margin:0 auto;padding:20px;display:grid;gap:18px}
+  section{background:#fff;border:1px solid #e2e2e2;border-radius:8px;padding:16px 18px}
+  h2{margin:0 0 6px;font-size:17px}
+  p.hilfe{margin:0 0 10px;color:#666;font-size:14px}
+  textarea{width:100%;box-sizing:border-box;font:13px/1.5 ui-monospace,Menlo,monospace;padding:8px;border:1px solid #ccc;border-radius:4px}
+  input[type=text],input[type=search]{padding:8px;border:1px solid #ccc;border-radius:4px;font-size:15px;width:100%;box-sizing:border-box}
+  button{background:#4c9c9b;color:#fff;border:0;border-radius:4px;padding:9px 16px;font-size:14px;cursor:pointer}
+  button.grau{background:#777}
+  .zeile{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  td,th{border-bottom:1px solid #eee;padding:5px 6px;text-align:left;vertical-align:top}
+  .ok{color:#2a7}.warn{color:#c60}
+  #test-erg img{width:40px;height:40px;object-fit:contain}
+</style>
+</head>
+<body>
+<header><h1>LEDFactory-Suche · Verwaltung</h1></header>
+<main>
+  <section>
+    <h2>1. Einstellungen laden</h2>
+    <p class="hilfe">Wird automatisch geladen, wenn diese Seite über den Webserver läuft. Sonst die Datei <code>einstellungen.json</code> auswählen.</p>
+    <div class="zeile"><input type="file" id="datei" accept=".json"> <span id="geladen"></span></div>
+  </section>
+
+  <section>
+    <h2>2. Synonyme</h2>
+    <p class="hilfe">Eine Gruppe pro Zeile, Wörter mit Komma trennen. Alle Wörter einer Gruppe gelten als gleich. Beispiel: <code>trafo, netzteil, treiber</code></p>
+    <textarea id="synonyme" rows="14"></textarea>
+  </section>
+
+  <section>
+    <h2>3. Weiterleitungen</h2>
+    <p class="hilfe">Sucht jemand genau eines dieser Wörter, kommt er direkt auf die Seite. Format: <code>wort1, wort2 =&gt; https://www.ledfactory.at/…/</code></p>
+    <textarea id="weiter" rows="5"></textarea>
+  </section>
+
+  <section>
+    <h2>4. Kategorie nach vorne</h2>
+    <p class="hilfe">Bei diesen Suchwörtern kommen Produkte aus der Kategorie zuerst. Format wie oben.</p>
+    <textarea id="vorne" rows="4"></textarea>
+  </section>
+
+  <section>
+    <h2>5. Füllwörter und Texte</h2>
+    <p class="hilfe">Füllwörter werden bei der Suche ignoriert (Komma-getrennt).</p>
+    <textarea id="stopp" rows="2"></textarea>
+    <p class="hilfe" style="margin-top:10px">Link bei „nichts gefunden“:</p>
+    <input type="text" id="kontakt">
+  </section>
+
+  <section>
+    <h2>6. Ausprobieren</h2>
+    <p class="hilfe">Testet die Suche mit den Einstellungen oben und dem aktuellen Suchindex (<span id="idxstand">lädt …</span>).</p>
+    <input type="search" id="testq" placeholder="Suchwort eingeben …">
+    <div id="test-erg" style="margin-top:10px"></div>
+  </section>
+
+  <section>
+    <h2>7. Speichern</h2>
+    <p class="hilfe">Lädt die neue <code>einstellungen.json</code> herunter. Diese Datei dem Such-App-Chat oder dem Shop-Chat geben; sie wirkt beim nächsten Indexlauf.</p>
+    <div class="zeile"><button id="speichern">einstellungen.json herunterladen</button> <span id="pruef"></span></div>
+  </section>
+</main>
+
+<script src="ledsuche.js" data-index="suchindex.json" data-nur-api></script>
+<script>
+(function () {
+  var einst = {};
+  var $ = function (id) { return document.getElementById(id); };
+
+  function anzeigen(e) {
+    einst = e;
+    $("synonyme").value = (e.synonyme || []).map(function (g) { return g.join(", "); }).join("\n");
+    $("weiter").value = (e.weiterleitungen || []).map(function (r) { return r.suchen.join(", ") + " => " + r.ziel; }).join("\n");
+    $("vorne").value = (e.kategorie_vorne || []).map(function (r) { return r.suchen.join(", ") + " => " + r.kategorie; }).join("\n");
+    $("stopp").value = (e.stoppwoerter || []).join(", ");
+    $("kontakt").value = e.kontakt_link || "";
+    $("geladen").innerHTML = '<span class="ok">geladen</span>';
+    testen();
+  }
+  function liste(s) { return s.split(",").map(function (x) { return x.trim(); }).filter(Boolean); }
+  function regeln(text, feld) {
+    return text.split("\n").map(function (z) { return z.trim(); }).filter(Boolean).map(function (z) {
+      var t = z.split("=>");
+      var r = { suchen: liste(t[0] || "") };
+      r[feld] = (t[1] || "").trim();
+      return r;
+    });
+  }
+  function sammeln() {
+    var e = JSON.parse(JSON.stringify(einst));
+    e.synonyme = $("synonyme").value.split("\n").map(liste).filter(function (g) { return g.length > 1; });
+    var alteW = {}; (einst.weiterleitungen || []).forEach(function (r) { alteW[r.ziel] = r; });
+    e.weiterleitungen = regeln($("weiter").value, "ziel");
+    var alteV = {}; (einst.kategorie_vorne || []).forEach(function (r) { alteV[r.kategorie] = r; });
+    e.kategorie_vorne = regeln($("vorne").value, "kategorie").map(function (r) {
+      if (alteV[r.kategorie] && alteV[r.kategorie]._notiz) r._notiz = alteV[r.kategorie]._notiz;
+      return r;
+    });
+    e.stoppwoerter = liste($("stopp").value);
+    e.kontakt_link = $("kontakt").value.trim();
+    return e;
+  }
+  function pruefen(e) {
+    var fehler = [];
+    e.weiterleitungen.concat(e.kategorie_vorne).forEach(function (r) {
+      var ziel = r.ziel || r.kategorie;
+      if (!/^https:\/\/www\.ledfactory\.at\//.test(ziel)) fehler.push("Ziel muss mit https://www.ledfactory.at/ beginnen: " + (ziel || "(leer)"));
+      if (!r.suchen.length) fehler.push("Regel ohne Suchwort: " + ziel);
+    });
+    var gesehen = {};
+    e.synonyme.forEach(function (g) { g.forEach(function (w) {
+      var n = LEDSuche.norm(w);
+      if (gesehen[n]) fehler.push("„" + w + "“ steht in zwei Synonym-Gruppen");
+      gesehen[n] = 1;
+    }); });
+    return fehler;
+  }
+
+  var index = null;
+  fetch("suchindex.json").then(function (r) { return r.json(); }).then(function (idx) {
+    index = idx;
+    $("idxstand").textContent = idx.produkte.length + " Produkte, Stand " + idx.erstellt;
+    testen();
+  }).catch(function () { $("idxstand").textContent = "Index nicht gefunden – erst index_bauen.py ausführen"; });
+
+  fetch("einstellungen.json").then(function (r) { return r.json(); }).then(anzeigen).catch(function () {
+    $("geladen").innerHTML = '<span class="warn">bitte Datei auswählen</span>';
+  });
+  $("datei").addEventListener("change", function (ev) {
+    var f = ev.target.files[0]; if (!f) return;
+    f.text().then(function (t) { anzeigen(JSON.parse(t)); });
+  });
+
+  var m = null, mKey = "";
+  function testen() {
+    if (!index) return;
+    var q = $("testq").value;
+    var e = sammeln();
+    var key = JSON.stringify(e);
+    if (key !== mKey) { m = new LEDSuche._Maschine({ produkte: index.produkte, kategorien: index.kategorien, erstellt: index.erstellt, einstellungen: e }); mKey = key; }
+    if (!q.trim()) { $("test-erg").innerHTML = ""; return; }
+    var r = m.suchen(q);
+    var h = "<p><b>" + r.produkte.length + " Treffer</b>" + (r.weiterleitung ? ' · <span class="warn">Weiterleitung → ' + r.weiterleitung + "</span>" : "") +
+      (r.kategorien.length ? " · Kategorien: " + r.kategorien.slice(0, 4).map(function (k) { return k.t; }).join(", ") : "") + "</p><table>";
+    r.produkte.slice(0, 10).forEach(function (p, i) {
+      h += "<tr><td>" + (i + 1) + "</td><td>" + (p.b ? '<img src="' + p.b + '">' : "") + "</td><td>" + p.t.replace(/</g, "&lt;") + "</td><td>" + (p.c || "") + "</td><td>" + (p.a ? "" : "nicht lieferbar") + "</td></tr>";
+    });
+    $("test-erg").innerHTML = h + "</table>";
+  }
+  ["testq", "synonyme", "weiter", "vorne", "stopp"].forEach(function (id) {
+    $(id).addEventListener("input", function () { clearTimeout(this._t); this._t = setTimeout(testen, 250); });
+  });
+
+  $("speichern").addEventListener("click", function () {
+    var e = sammeln();
+    var fehler = pruefen(e);
+    if (fehler.length) { $("pruef").innerHTML = '<span class="warn">' + fehler.join("<br>") + "</span>"; return; }
+    var blob = new Blob([JSON.stringify(e, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "einstellungen.json";
+    a.click();
+    $("pruef").innerHTML = '<span class="ok">gespeichert</span>';
+  });
+})();
+</script>
+</body>
+</html>

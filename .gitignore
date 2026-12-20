@@ -1,0 +1,5 @@
+suchindex.json
+suchindex.json.tmp
+_site/
+__pycache__/
+.DS_Store

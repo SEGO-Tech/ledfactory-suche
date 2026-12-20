@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEDFactory-Suche – Probeseite</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#fafafa;color:#222}
+  header{background:#fff;border-bottom:1px solid #e5e5e5;padding:14px 20px;display:flex;gap:20px;align-items:center}
+  .logo{font-weight:700;font-size:22px;color:#4c9c9b}
+  #formSearch{display:flex;align-items:center;border:1px solid #ccc;border-radius:4px;padding:0 8px;background:#fff;width:420px;max-width:60vw}
+  #formSearch input{border:0;outline:0;padding:10px;font-size:15px;flex:1}
+  .search-icon{cursor:pointer}
+  main{max-width:900px;margin:30px auto;padding:0 20px;line-height:1.5}
+  code{background:#eee;padding:1px 4px;border-radius:3px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">LEDFactory</div>
+  <!-- gleiches Suchformular wie im Shop-Theme -->
+  <form action="https://www.ledfactory.at/search/" method="get" id="formSearch" class="search-form">
+    <span onclick="this.closest('form').submit();" title="Suchen" class="search-icon">🔍</span>
+    <input type="text" name="q" autocomplete="off" value="" placeholder="Suchen" class="standard-input">
+  </form>
+</header>
+<main>
+  <h1>Probeseite für die eigene Suche</h1>
+  <p>Diese Seite hat dasselbe Suchfeld wie der Shop. Einfach oben etwas eintippen, z. B.
+  <code>strassenleuchte</code>, <code>led strefen</code>, <code>trafo 24v</code>, <code>gu 10</code>, <code>badlampe</code>.</p>
+  <p>Enter öffnet die Ergebnisseite mit Filtern. Produkt-Links führen in den echten Shop.</p>
+  <p id="stand" style="color:#888"></p>
+</main>
+<script src="ledsuche.js" data-index="suchindex.json" defer></script>
+<script>
+  window.addEventListener("load", function () {
+    LEDSuche.laden().then(function (m) {
+      document.getElementById("stand").textContent = "Index: " + m.produkte.length + " Produkte, " + m.kategorien.length + " Kategorien, Stand " + m.erstellt;
+    });
+  });
+</script>
+</body>
+</html>

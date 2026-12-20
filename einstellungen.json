@@ -1,0 +1,344 @@
+{
+  "_hinweis": "Einstellungen der LEDFactory-Suche. Ändern am einfachsten mit verwaltung.html. Wirken nach dem nächsten Indexlauf (index_bauen.py).",
+  "synonyme": [
+    [
+      "capybara",
+      "kapybara",
+      "wasserschwein"
+    ],
+    [
+      "kinderlampe",
+      "kinderleuchte",
+      "babylampe",
+      "kinderzimmerleuchte",
+      "kinderzimmerlampe"
+    ],
+    [
+      "nachtlampe",
+      "nachtleuchte",
+      "steckdosenlicht",
+      "nachtlicht",
+      "nachtlichtstecker"
+    ],
+    [
+      "led streifen",
+      "ledstreifen",
+      "led stripe",
+      "led stripes",
+      "led strip",
+      "lichtband",
+      "led band",
+      "ledband",
+      "led leiste",
+      "led streifen set"
+    ],
+    [
+      "deckenlampe",
+      "deckenleuchte"
+    ],
+    [
+      "wandlampe",
+      "wandleuchte"
+    ],
+    [
+      "hängelampe",
+      "pendellampe",
+      "hängeleuchte",
+      "pendelleuchte"
+    ],
+    [
+      "stehlampe",
+      "stehleuchte"
+    ],
+    [
+      "tischlampe",
+      "tischleuchte"
+    ],
+    [
+      "nachttischlampe",
+      "nachttischleuchte"
+    ],
+    [
+      "schreibtischlampe",
+      "schreibtischleuchte"
+    ],
+    [
+      "feuchtraumlampe",
+      "feuchtraumleuchte",
+      "wannenleuchte"
+    ],
+    [
+      "ufo",
+      "high bay",
+      "highbay",
+      "hallenlampe",
+      "hallenleuchte",
+      "hallenstrahler"
+    ],
+    [
+      "sechseck",
+      "wabenleuchte",
+      "wabenlampe",
+      "hexagon"
+    ],
+    [
+      "solarlampe",
+      "solarlicht",
+      "solarleuchte"
+    ],
+    [
+      "gartenlampe",
+      "gartenlicht",
+      "gartenleuchte"
+    ],
+    [
+      "wegelampe",
+      "wegeleuchte",
+      "gehwegleuchte",
+      "pollerleuchte"
+    ],
+    [
+      "aussenleuchte",
+      "aussenlampe",
+      "außenleuchte",
+      "außenlampe",
+      "außenwandleuchte"
+    ],
+    [
+      "strahler",
+      "scheinwerfer",
+      "flutlicht",
+      "fluter",
+      "baustrahler"
+    ],
+    [
+      "sensorlampe",
+      "sensorleuchte",
+      "pir",
+      "bewegungsmelder"
+    ],
+    [
+      "einbaustrahler",
+      "einbauspot",
+      "downlight",
+      "einbaulampe",
+      "einbauleuchte"
+    ],
+    [
+      "spots",
+      "deckenspot",
+      "deckenstrahler"
+    ],
+    [
+      "neonröhre",
+      "leuchtstoffröhre",
+      "led röhre",
+      "t8"
+    ],
+    [
+      "glühbirne",
+      "birne",
+      "led birne",
+      "leuchtmittel"
+    ],
+    [
+      "trafo",
+      "treiber",
+      "vorschaltgerät",
+      "netzgerät",
+      "netzteil"
+    ],
+    [
+      "magnetschiene",
+      "magnet schiene",
+      "magnetic line"
+    ],
+    [
+      "stromschiene",
+      "3 phasen schiene",
+      "3 phasen stromschiene"
+    ],
+    [
+      "alu profil",
+      "aluprofil",
+      "aluschiene",
+      "led kanal",
+      "led profil"
+    ],
+    [
+      "panel",
+      "rasterleuchte",
+      "deckenpanel",
+      "led panel"
+    ],
+    [
+      "lichterkette",
+      "christbaumbeleuchtung",
+      "weihnachtsbeleuchtung"
+    ],
+    [
+      "warmweiß",
+      "2700k",
+      "3000k"
+    ],
+    [
+      "kaltweiß",
+      "tageslicht",
+      "6000k",
+      "6500k"
+    ],
+    [
+      "neutralweiß",
+      "4000k"
+    ],
+    [
+      "bunt",
+      "farbig",
+      "farbwechsel",
+      "rgb"
+    ],
+    [
+      "cct",
+      "tunable white",
+      "lichtfarbe einstellbar"
+    ],
+    [
+      "fernbedienung",
+      "remote"
+    ],
+    [
+      "ladegerät",
+      "schnellladegerät",
+      "usb ladegerät"
+    ],
+    [
+      "deckenventilator",
+      "ventilator lampe",
+      "ventilator mit licht"
+    ],
+    [
+      "straßenlampe",
+      "straßenlaterne",
+      "straßenleuchte",
+      "hoflampe",
+      "laterne"
+    ],
+    [
+      "notlicht",
+      "notbeleuchtung",
+      "notleuchte",
+      "fluchtweg",
+      "notausgangsleuchte"
+    ]
+  ],
+  "weiterleitungen": [
+    {
+      "suchen": [
+        "badlampe",
+        "badleuchte",
+        "badezimmerlampe",
+        "badezimmerleuchte"
+      ],
+      "ziel": "https://www.ledfactory.at/raume/bad/"
+    },
+    {
+      "suchen": [
+        "garagenbeleuchtung",
+        "garagenlampe",
+        "garagenleuchte"
+      ],
+      "ziel": "https://www.ledfactory.at/raume/garage-hof-einfahrt/"
+    },
+    {
+      "suchen": [
+        "werkstattlampe",
+        "werkstattleuchte",
+        "werkstattbeleuchtung",
+        "kellerlampe"
+      ],
+      "ziel": "https://www.ledfactory.at/raume/keller-werkstatt-halle/"
+    }
+  ],
+  "kategorie_vorne": [
+    {
+      "suchen": [
+        "garage"
+      ],
+      "kategorie": "https://www.ledfactory.at/raume/garage-hof-einfahrt/",
+      "_notiz": "Vorschlag Such-App-Chat 20.12."
+    },
+    {
+      "suchen": [
+        "badezimmer",
+        "bad"
+      ],
+      "kategorie": "https://www.ledfactory.at/raume/bad/",
+      "_notiz": "Vorschlag Such-App-Chat 20.12.: Produkte aus Raum Bad nach oben"
+    },
+    {
+      "suchen": [
+        "feuchtraum"
+      ],
+      "kategorie": "https://www.ledfactory.at/raume/keller-werkstatt-halle/",
+      "_notiz": "Vorschlag Such-App-Chat 20.12.: Leuchten statt Abzweigdosen nach oben"
+    }
+  ],
+  "stoppwoerter": [
+    "mit",
+    "für",
+    "fuer",
+    "und",
+    "der",
+    "die",
+    "das",
+    "den",
+    "in",
+    "im",
+    "von",
+    "zu",
+    "ein",
+    "eine",
+    "einen",
+    "a",
+    "the",
+    "for",
+    "led"
+  ],
+  "kontakt_link": "https://www.ledfactory.at/service/",
+  "texte": {
+    "platzhalter": "Suchen …",
+    "keine_treffer": "Leider nichts gefunden.",
+    "keine_treffer_hilfe": "Produkt nicht gefunden? Schreiben Sie uns – wir besorgen es gern.",
+    "alle_ergebnisse": "Alle Ergebnisse anzeigen",
+    "kategorien": "Kategorien",
+    "produkte": "Produkte",
+    "nur_lieferbar": "nur lieferbare",
+    "mehr": "Mehr anzeigen"
+  },
+  "zubehoer_woerter": [
+    "halterung",
+    "montagehalterung",
+    "endkappe",
+    "endkappen",
+    "verbinder",
+    "connector",
+    "anschluss",
+    "anschlusskabel",
+    "clip",
+    "clips",
+    "kabel",
+    "abdeckung",
+    "einbaurahmen",
+    "rahmen",
+    "fassung",
+    "adapter",
+    "einspeisung",
+    "halter",
+    "befestigung",
+    "montageclip",
+    "diffusor",
+    "zubehoer",
+    "zubehör",
+    "ersatzteil"
+  ]
+}

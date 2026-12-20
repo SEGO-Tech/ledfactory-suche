@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>LEDFactory-Suche – 56 Testsuchen</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:20px;color:#222}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  td,th{border-bottom:1px solid #ddd;padding:5px;text-align:left;vertical-align:top}
+  .ja{background:#e6f6ea}.teils{background:#fff6dc}.nein{background:#fde8e8}
+  small{color:#666}
+</style>
+</head>
+<body>
+<h1>56 Testsuchen (Testplan vom 12.12. + ß/ss)</h1>
+<p>Bewertung wie beim Site-Search-360-Test: <b>ja</b> = die ersten 3 Treffer passen, <b>teils</b> = mindestens 1 der ersten 3 passt, <b>nein</b> = keiner. Weiterleitung auf die richtige Seite = ja.</p>
+<p id="summe"></p>
+<table><thead><tr><th>Suche</th><th>Erwartet</th><th>Treffer</th><th>Erste 5</th><th>Ergebnis</th></tr></thead><tbody id="t"></tbody></table>
+<script>
+// immer frisch laden (kein Browser-Cache beim Testen)
+(function () {
+  var v = Date.now(), sc = document.createElement("script");
+  sc.src = "ledsuche.js?v=" + v; sc.setAttribute("data-index", "suchindex.json?v=" + v); sc.setAttribute("data-nur-api", "");
+  sc.onload = function () { start(); };
+  document.currentScript.after(sc);
+})();
+function start() {
+// [Suche, Erwartung (Text), Muster, das ein passender Treffer im Titel/Kategorie haben muss, Weiterleitung erlaubt]
+var TESTS = [
+  ["capybara","Capybara-Nachtlicht",/capybara/i],
+  ["kapybara","Capybara-Nachtlicht (Tippfehler)",/capybara/i],
+  ["wasserschwein","Capybara-Nachtlicht (Synonym)",/capybara/i],
+  ["kinder nachtlicht","Kinder-Nachtlichter",/kinder.?nachtlicht/i],
+  ["kinderlampe","Kinderzimmerleuchten, Nachtlichter",/kinder/i],
+  ["kinderzimmer","Kinderzimmerleuchten",/kinder/i],
+  ["nachtlicht","Nachtlichter",/nachtlicht/i],
+  ["garage","Garagen-/Wannenleuchten oben",/wannenleuchte|hexagon|feuchtraum|hallen|garage/i],
+  ["garagenbeleuchtung","Wannen-, Hexagon-, Feuchtraumleuchten",/wannenleuchte|hexagon|feuchtraum|hallen/i,/garage-hof-einfahrt/],
+  ["bad","IP44-Leuchten oben",/ip[4-6]\d|spiegel|bad/i,null,"k"],
+  ["badezimmer","IP44-Leuchten oben",/ip[4-6]\d|spiegel|bad/i,null,"k"],
+  ["badlampe","IP44-Leuchten",/ip[4-6]\d|spiegel|bad/i,/raume\/bad/],
+  ["feuchtraum","Feuchtraum-/Wannenleuchten oben",/(feuchtraum|wannen)(leuchte|lampe)|leuchte.*ip6/i],
+  ["led streifen","LED-Streifen",/^(?!.*(connector|anschluss|verbinder|kabel|clip|halter|profil|netzteil)).*streifen/i],
+  ["led strefen","LED-Streifen (Tippfehler)",/^(?!.*(connector|anschluss|verbinder|kabel|clip|halter|profil|netzteil)).*streifen/i],
+  ["ledstreifen","LED-Streifen (zusammen)",/^(?!.*(connector|anschluss|verbinder|kabel|clip|halter|profil|netzteil)).*streifen/i],
+  ["lichtband","LED-Streifen",/streifen|lichtband/i],
+  ["led band","LED-Streifen",/streifen|band/i],
+  ["gu10","GU10-Leuchtmittel oben",/^(?!.*(rahmen|fassung|einbauring)).*gu10/i],
+  ["gu 10","GU10-Leuchtmittel oben",/^(?!.*(rahmen|fassung|einbauring)).*gu10/i],
+  ["e27 warmweiß","warmweiße E27-Lampen",/e27.*(warmwei|2700|3000)|(warmwei|2700|3000).*e27/i],
+  ["fluter bewegungsmelder","Fluter mit Bewegungsmelder",/(fluter|strahler).*(bewegungsmelder|sensor)|(bewegungsmelder|sensor).*(fluter|strahler)/i],
+  ["strahler mit bewegungsmelder","Fluter mit Bewegungsmelder",/(fluter|strahler).*(bewegungsmelder|sensor)|(bewegungsmelder|sensor).*(fluter|strahler)/i],
+  ["netzteil 24v","24-V-Netzteile oben",/(netzteil|trafo|treiber).*24 ?v|24 ?v.*(netzteil|trafo|treiber)/i],
+  ["trafo 24v","24-V-Netzteile",/(netzteil|trafo|treiber).*24 ?v|24 ?v.*(netzteil|trafo|treiber)/i],
+  ["3357","Ladegerät Art. 3357",/lade/i],
+  ["hexagon","Hexagon-Leuchten",/hexagon/i],
+  ["sechseck","Hexagon-Leuchten",/hexagon|sechseck|wabe/i],
+  ["stromschiene","Stromschienen-Systeme",/schiene/i],
+  ["magnetschiene","Magnetic Line M05",/magnet/i],
+  ["deckenlampe","Deckenleuchten oben",/decken(leuchte|lampe)/i],
+  ["deckenleuchte","Deckenleuchten",/decken(leuchte|lampe)/i],
+  ["lampe","Leuchten, sinnvoll sortiert",/^(?!.*(fassung|schalter|steckdose|kabel|rahmen)).*(leuchte|lampe)/i],
+  ["twinkly","Twinkly",/twinkly/i],
+  ["lichterkette","Lichterketten",/lichterkette/i],
+  ["solarlampe","Solarleuchten",/solar/i],
+  ["solarleuchte","Solarleuchten",/solar/i],
+  ["werkstattlampe","Hallen-/Wannenleuchten",/hallen|wannen|ufo|high ?bay/i,/keller-werkstatt-halle/],
+  ["hallenstrahler","Hallenleuchten",/hallen|ufo|high ?bay/i],
+  ["ufo","UFO-Hallenstrahler oben",/ufo|hallen|high ?bay/i],
+  ["wannenleuchte","Wannenleuchten",/wannenleuchte/i],
+  ["feuchtraumleuchte","Feuchtraum-/Wannenleuchten",/feuchtraum|wannen/i],
+  ["einbaustrahler","Einbaustrahler oben",/^(?!.*(rahmen|ring|abdeckung)).*(einbau)/i],
+  ["einbauspot","Einbauspots oben",/^(?!.*(rahmen|ring|abdeckung)).*(einbau)/i],
+  ["downlight","Downlights / Einbauleuchten",/downlight|einbau/i],
+  ["leuchtstoffröhre","T8-Röhren",/t8|röhre/i],
+  ["neonröhre","T8-Röhren",/t8|röhre/i],
+  ["t8","T8-Röhren oben",/t8/i],
+  ["aussenleuchte","Außenleuchten",/außen|aussen|ip6\d|ip54|ip44/i,null,"k"],
+  ["außenleuchte","Außenleuchten",/außen|aussen|ip6\d|ip54|ip44/i,null,"k"],
+  ["gartenlampe","Gartenleuchten",/garten|weg|poller|spieß|boden/i],
+  ["dimmer","Dimmer oben",/dimmer/i],
+  ["steckdose","Steckdosen oben",/steckdose/i],
+  ["bewegungsmelder","Bewegungsmelder/Sensorleuchten",/bewegungsmelder|sensor/i],
+  ["strassenleuchte","Straßenleuchten",/straßen|strassen/i],
+  ["weiss","weiße Produkte",/weiß|weiss/i]
+];
+
+function bewerten(t, r) {
+  if (r.weiterleitung) return t[3] && t[3].test(r.weiterleitung) ? "ja" : "nein";
+  var top = r.produkte.slice(0, 3);
+  var n = top.filter(function (p) {
+    // "k": auch die Shop-Kategorie des Produkts zählt (z. B. Raum Bad, LED Außenleuchten)
+    var kats = t[4] === "k" ? (p.k || []).map(function (id) { var k = LEDSuche._m.katNachId[id]; return k ? k.t : ""; }).join(" ") : "";
+    return t[2].test(p.t + " " + kats);
+  }).length;
+  if (n === 3 || (n === top.length && n > 0)) return "ja";
+  return n ? "teils" : "nein";
+}
+
+LEDSuche.laden().then(function (m) {
+  LEDSuche._m = m;
+  var summe = { ja: 0, teils: 0, nein: 0 }, roh = [];
+  var html = "";
+  TESTS.forEach(function (t) {
+    var t0 = performance.now();
+    var r = m.suchen(t[0]);
+    var ms = performance.now() - t0;
+    var b = bewerten(t, r);
+    summe[b]++;
+    roh.push({ q: t[0], n: r.produkte.length, w: r.weiterleitung, top: r.produkte.slice(0, 5).map(function (p) { return p.t; }), b: b, ms: Math.round(ms) });
+    html += '<tr class="' + b + '"><td><b>' + t[0] + "</b></td><td>" + t[1] + "</td><td>" + (r.weiterleitung ? "Weiterleitung" : r.produkte.length) + "</td><td>" +
+      (r.weiterleitung ? r.weiterleitung : r.produkte.slice(0, 5).map(function (p) { return p.t.replace(/</g, "&lt;"); }).join("<br>")) +
+      "</td><td>" + b + " <small>" + Math.round(ms) + " ms</small></td></tr>";
+  });
+  document.getElementById("t").innerHTML = html;
+  document.getElementById("summe").innerHTML = "<b>Ergebnis: " + summe.ja + " ja / " + summe.teils + " teils / " + summe.nein + " nein</b> · Index " + m.produkte.length + " Produkte, Stand " + m.erstellt;
+  window.TESTERGEBNIS = { summe: summe, roh: roh };
+});
+}
+</script>
+</body>
+</html>
