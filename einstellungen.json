@@ -1,5 +1,5 @@
 {
-  "_hinweis": "Einstellungen der LEDFactory-Suche. Ändern am einfachsten mit verwaltung.html. Wirken nach dem nächsten Indexlauf (index_bauen.py).",
+  "_hinweis": "Einstellungen der LEDFactory-Suche. Synonyme = die 43 Gruppen des Shop-Chats (Übergabe 20.12.2026). Ändern am einfachsten mit verwaltung.html.",
   "synonyme": [
     [
       "capybara",
@@ -14,167 +14,177 @@
       "kinderzimmerlampe"
     ],
     [
+      "nachtlicht",
       "nachtlampe",
       "nachtleuchte",
       "steckdosenlicht",
-      "nachtlicht",
       "nachtlichtstecker"
     ],
     [
       "led streifen",
-      "ledstreifen",
       "led stripe",
-      "led stripes",
       "led strip",
       "lichtband",
       "led band",
-      "ledband",
       "led leiste",
-      "led streifen set"
+      "lichtleiste",
+      "ledstreifen"
     ],
     [
-      "deckenlampe",
-      "deckenleuchte"
+      "deckenleuchte",
+      "deckenlampe"
     ],
     [
-      "wandlampe",
-      "wandleuchte"
+      "wandleuchte",
+      "wandlampe"
     ],
     [
-      "hängelampe",
-      "pendellampe",
       "hängeleuchte",
-      "pendelleuchte"
+      "hängelampe",
+      "pendelleuchte",
+      "pendellampe"
     ],
     [
-      "stehlampe",
-      "stehleuchte"
+      "stehleuchte",
+      "stehlampe"
     ],
     [
+      "tischleuchte",
       "tischlampe",
-      "tischleuchte"
-    ],
-    [
       "nachttischlampe",
-      "nachttischleuchte"
-    ],
-    [
       "schreibtischlampe",
       "schreibtischleuchte"
     ],
     [
-      "feuchtraumlampe",
+      "badleuchte",
+      "badlampe",
+      "badezimmerlampe",
+      "badezimmerleuchte"
+    ],
+    [
       "feuchtraumleuchte",
+      "feuchtraumlampe",
+      "kellerlampe",
+      "kellerleuchte",
       "wannenleuchte"
     ],
     [
+      "garagenleuchte",
+      "garagenlampe",
+      "garagenbeleuchtung",
+      "werkstattlampe",
+      "werkstattleuchte"
+    ],
+    [
+      "hallenleuchte",
+      "hallenstrahler",
+      "hallenlampe",
       "ufo",
       "high bay",
-      "highbay",
-      "hallenlampe",
-      "hallenleuchte",
-      "hallenstrahler"
+      "highbay"
     ],
     [
+      "hexagon",
       "sechseck",
-      "wabenleuchte",
-      "wabenlampe",
-      "hexagon"
+      "wabenleuchte"
     ],
     [
+      "solarleuchte",
       "solarlampe",
-      "solarlicht",
-      "solarleuchte"
+      "solarlicht"
     ],
     [
+      "gartenleuchte",
       "gartenlampe",
       "gartenlicht",
-      "gartenleuchte"
-    ],
-    [
-      "wegelampe",
       "wegeleuchte",
-      "gehwegleuchte",
-      "pollerleuchte"
+      "wegelampe",
+      "gehwegleuchte"
     ],
     [
-      "aussenleuchte",
-      "aussenlampe",
       "außenleuchte",
       "außenlampe",
       "außenwandleuchte"
     ],
     [
+      "fluter",
       "strahler",
       "scheinwerfer",
       "flutlicht",
-      "fluter",
-      "baustrahler"
+      "baustrahler",
+      "baustellenstrahler"
     ],
     [
-      "sensorlampe",
       "sensorleuchte",
-      "pir",
-      "bewegungsmelder"
+      "sensorlampe",
+      "lampe mit bewegungsmelder"
     ],
     [
+      "einbauleuchte",
       "einbaustrahler",
       "einbauspot",
-      "downlight",
       "einbaulampe",
-      "einbauleuchte"
+      "downlight"
     ],
     [
-      "spots",
       "deckenspot",
-      "deckenstrahler"
+      "deckenstrahler",
+      "spots"
     ],
     [
-      "neonröhre",
-      "leuchtstoffröhre",
       "led röhre",
-      "t8"
+      "neonröhre",
+      "leuchtstoffröhre"
     ],
     [
+      "gu10",
+      "gu 10"
+    ],
+    [
+      "e27",
+      "e 27"
+    ],
+    [
+      "led birne",
       "glühbirne",
       "birne",
-      "led birne",
       "leuchtmittel"
     ],
     [
+      "netzteil",
       "trafo",
       "treiber",
       "vorschaltgerät",
       "netzgerät",
-      "netzteil"
+      "led trafo"
     ],
     [
+      "magnetic line",
       "magnetschiene",
-      "magnet schiene",
-      "magnetic line"
+      "magnet schiene"
     ],
     [
       "stromschiene",
       "3 phasen schiene",
-      "3 phasen stromschiene"
+      "3-phasen-stromschiene"
     ],
     [
-      "alu profil",
       "aluprofil",
+      "alu profil",
       "aluschiene",
-      "led kanal",
-      "led profil"
+      "led profil",
+      "led kanal"
     ],
     [
+      "led panel",
       "panel",
       "rasterleuchte",
-      "deckenpanel",
-      "led panel"
+      "deckenpanel"
     ],
     [
       "lichterkette",
       "christbaumbeleuchtung",
-      "weihnachtsbeleuchtung"
+      "baumbeleuchtung"
     ],
     [
       "warmweiß",
@@ -192,41 +202,54 @@
       "4000k"
     ],
     [
+      "rgb",
       "bunt",
       "farbig",
-      "farbwechsel",
-      "rgb"
+      "farbwechsel"
     ],
     [
       "cct",
-      "tunable white",
-      "lichtfarbe einstellbar"
+      "lichtfarbe einstellbar",
+      "tunable white"
+    ],
+    [
+      "wasserdicht",
+      "wetterfest",
+      "spritzwassergeschützt",
+      "wassergeschützt"
+    ],
+    [
+      "verbinder",
+      "connector",
+      "steckverbinder"
     ],
     [
       "fernbedienung",
+      "fb",
       "remote"
     ],
     [
       "ladegerät",
+      "usb netzteil",
+      "handy ladegerät",
       "schnellladegerät",
-      "usb ladegerät"
+      "usb-ladegerät"
     ],
     [
       "deckenventilator",
-      "ventilator lampe",
-      "ventilator mit licht"
+      "deckenventilator mit licht",
+      "ventilator lampe"
     ],
     [
+      "straßenleuchte",
       "straßenlampe",
       "straßenlaterne",
-      "straßenleuchte",
-      "hoflampe",
-      "laterne"
+      "straßenbeleuchtung"
     ],
     [
+      "notleuchte",
       "notlicht",
       "notbeleuchtung",
-      "notleuchte",
       "fluchtweg",
       "notausgangsleuchte"
     ]
