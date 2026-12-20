@@ -63,6 +63,21 @@ def kategorien_flach(baum, eltern=()):
             yield from kategorien_flach(k["subs"], titel)
 
 
+def titel_ohne_doppelte_marke(t):
+    """'Twinkly Twinkly Dots' -> 'Twinkly Dots', 'SC Power SC Power 80W' -> 'SC Power 80W'."""
+    return re.sub(r"^(\S+(?: \S+)?) \1(?=\s|$)", r"\1", t or "").strip()
+
+
+def vorherigen_index_holen(url):
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "LEDFactory-Suchindex/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)
+    except Exception as e:  # noqa: BLE001
+        print(f"Vorheriger Index nicht lesbar ({e}) – kein Vergleich", file=sys.stderr)
+        return None
+
+
 def text_kurz(t, n=400):
     t = re.sub(r"<[^>]+>", " ", t or "")
     t = re.sub(r"\s+", " ", t).strip()
@@ -73,6 +88,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ziel", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "suchindex.json"))
     ap.add_argument("--ohne-kategorien", action="store_true", help="schneller Test ohne Kategorie-Zuordnung")
+    ap.add_argument("--vergleich", help="Adresse des bisherigen Index; bricht ab, wenn der neue viel kleiner ist")
     args = ap.parse_args()
 
     start = time.time()
@@ -112,7 +128,7 @@ def main():
         preis = p.get("price") or {}
         produkte.append({
             "id": p["id"],
-            "t": p.get("fulltitle") or p.get("title"),
+            "t": titel_ohne_doppelte_marke(p.get("fulltitle") or p.get("title")),
             "c": p.get("code") or "",
             "e": p.get("ean") or "",
             "s": p.get("sku") or "",
@@ -124,6 +140,17 @@ def main():
             "a": 1 if p.get("available") else 0,
             "k": sorted(zuordnung.get(p["id"], ())),
         })
+
+    # Schutz: Liefert der Shop (z. B. wegen einer Sperre) viel weniger, den alten Index behalten
+    if args.vergleich:
+        alt = vorherigen_index_holen(args.vergleich)
+        if alt:
+            n_alt = len(alt.get("produkte", []))
+            k_alt = sum(1 for p in alt.get("produkte", []) if p.get("k"))
+            k_neu = sum(1 for p in produkte if p["k"])
+            print(f"Vergleich: Produkte {n_alt} -> {len(produkte)}, mit Kategorie {k_alt} -> {k_neu}", file=sys.stderr)
+            if len(produkte) < 0.8 * n_alt or k_neu < 0.8 * k_alt:
+                sys.exit("ABBRUCH: neuer Index ist viel kleiner als der alte – alter Index bleibt online. Bitte prüfen (Shop-Sperre?).")
 
     einst_pfad = os.path.join(os.path.dirname(os.path.abspath(__file__)), "einstellungen.json")
     with open(einst_pfad, encoding="utf-8") as f:

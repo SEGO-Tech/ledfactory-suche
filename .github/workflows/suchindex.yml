@@ -32,7 +32,7 @@ jobs:
       - name: Index bauen
         env:
           TZ: Europe/Vienna
-        run: python3 index_bauen.py --ziel _site/suchindex.json
+        run: python3 index_bauen.py --ziel _site/suchindex.json --vergleich https://sego-tech.github.io/ledfactory-suche/suchindex.json
       - name: Dateien bereitstellen
         run: cp ledsuche.js demo.html verwaltung.html einstellungen.json _site/
       - uses: actions/upload-pages-artifact@v3

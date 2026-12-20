@@ -207,10 +207,10 @@
   };
 
   /* Zusammengesetztes Wort in zwei bekannte Wörter teilen (nur wenn es selbst selten ist) */
-  Maschine.prototype.teilen = function (q) {
+  Maschine.prototype.teilen = function (q, immer) {
     if (q.length < 8 || /\d/.test(q)) return null;
     var post = this.inv[q];
-    if (post && Object.keys(post).length >= 5) return null;
+    if (!immer && post && Object.keys(post).length >= 5) return null;
     var best = null;
     for (var i = 3; i <= q.length - 3; i++) {
       var a = q.slice(0, i), b = q.slice(i);
@@ -235,6 +235,12 @@
       if (gefunden) {
         var alt = this.syn[gefunden.phrase].map(function (a) {
           return { w: a, g: a.join(" ") === gefunden.phrase ? 1 : 0.75 };
+        });
+        // Synonyme aus einem Wort zusätzlich zerlegt suchen: "solarleuchte" -> "solar" + "leuchte"
+        alt.slice().forEach(function (a) {
+          if (a.w.length !== 1) return;
+          var tl = self.teilen(a.w[0], true);
+          if (tl) alt.push({ w: tl, g: a.g * 0.7 });
         });
         stellen.push({ alt: alt, text: gefunden.phrase });
         i += gefunden.n;
@@ -344,12 +350,28 @@
   /* ------------------------------------------------------------------ */
   /* Index laden                                                          */
   /* ------------------------------------------------------------------ */
-  var maschine = null, ladeVersprechen = null;
+  var maschine = null, ladeVersprechen = null, AUS = false;
+  var T = {
+    kategorien: "Kategorien", produkte: "Produkte", alle_ergebnisse: "Alle Ergebnisse anzeigen",
+    keine_treffer: "Leider nichts gefunden.", keine_treffer_hilfe: "", nur_lieferbar: "nur lieferbare",
+    mehr: "Mehr anzeigen", kontakt_link: ""
+  };
+  function texteSetzen(m) {
+    var e = m.e || {}, tx = e.texte || {};
+    Object.keys(T).forEach(function (k) { if (tx[k]) T[k] = tx[k]; });
+    if (e.kontakt_link) T.kontakt_link = e.kontakt_link;
+  }
   function laden() {
     if (ladeVersprechen) return ladeVersprechen;
     ladeVersprechen = fetch(INDEX_URL, { credentials: "omit" })
       .then(function (r) { if (!r.ok) throw new Error("Index " + r.status); return r.json(); })
-      .then(function (idx) { maschine = new Maschine(idx); return maschine; });
+      .then(function (idx) { maschine = new Maschine(idx); texteSetzen(maschine); return maschine; });
+    ladeVersprechen.catch(function (err) {
+      AUS = true;
+      if (document.body) document.body.classList.remove("lsx-aktiv");
+      if (drop) drop.style.display = "none";
+      if (window.console) console.warn("LEDFactory-Suche nicht aktiv, Lightspeed-Suche übernimmt:", err);
+    });
     return ladeVersprechen;
   }
 
@@ -401,7 +423,6 @@
     "body.lsx-offen{overflow:hidden}"
   ].join("\n");
 
-  var T = {};
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -477,6 +498,18 @@
     drop.style.left = links + "px";
     drop.style.width = breite + "px";
   }
+  function ladeHinweis(feld) {
+    if (!drop) {
+      drop = document.createElement("div");
+      drop.className = "lsx-drop";
+      drop.setAttribute("role", "listbox");
+      document.body.appendChild(drop);
+      drop.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    }
+    drop.innerHTML = '<div class="lsx-leer" style="color:#888">Suche wird geladen …</div>';
+    positionieren(feld);
+    drop.style.display = "block";
+  }
   function dropdownZu() { if (drop) drop.style.display = "none"; auswahl = -1; }
 
   var timer = null;
@@ -486,12 +519,23 @@
     var q = feld.value;
     if (norm(q).length < 2) { dropdownZu(); return; }
     timer = setTimeout(function () {
-      if (!maschine) return;
-      if (feld.value !== q) return;
+      if (feld.value !== q || AUS) return;
+      if (!maschine) {
+        ladeHinweis(feld);
+        laden().then(function () { if (feld.value === q) eingabe(feld); }, function () {});
+        return;
+      }
       dropdownZeigen(feld, maschine.suchen(q, { live: true }));
     }, 90);
   }
 
+  function absendenSicher(feld) {
+    var q = feld.value;
+    if (maschine) { absenden(q); return; }
+    laden().then(function () { absenden(q); }, function () {
+      if (feld.form) HTMLFormElement.prototype.submit.call(feld.form);
+    });
+  }
   function absenden(q) {
     if (!maschine) return false;
     var res = maschine.suchen(q);
@@ -613,13 +657,13 @@
     // Capture-Phase auf window: kommt vor den Handlern des Themes
     ["input", "keyup", "keypress", "paste"].forEach(function (typ) {
       window.addEventListener(typ, function (e) {
-        if (!istSuchfeld(e.target)) return;
+        if (AUS || !istSuchfeld(e.target)) return;
         e.stopImmediatePropagation();
         if (typ === "input" || typ === "paste") eingabe(e.target);
       }, true);
     });
     window.addEventListener("keydown", function (e) {
-      if (!istSuchfeld(e.target)) return;
+      if (AUS || !istSuchfeld(e.target)) return;
       var items = drop && drop.style.display !== "none" ? drop.querySelectorAll(".lsx-item") : [];
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         if (!items.length) return;
@@ -632,7 +676,7 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         if (auswahl >= 0 && items[auswahl]) { location.href = items[auswahl].href; return; }
-        absenden(e.target.value);
+        absendenSicher(e.target);
       } else if (e.key === "Escape") {
         dropdownZu();
       }
@@ -640,26 +684,35 @@
     window.addEventListener("submit", function (e) {
       var f = e.target;
       var feld = f && f.querySelector && f.querySelector('input[name="q"]');
-      if (!feld || !istSuchfeld(feld)) return;
-      if (absenden(feld.value)) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (AUS || !feld || !istSuchfeld(feld)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      absendenSicher(feld);
     }, true);
     // Lupe im Theme ruft $(form).submit() auf (jQuery, ohne submit-Event im Browser)
     window.addEventListener("click", function (e) {
       var lupe = e.target.closest && e.target.closest(".search-icon");
-      if (lupe) {
+      if (lupe && !AUS) {
         var f = lupe.closest("form");
         var feld = f && f.querySelector('input[name="q"]');
         if (feld && istSuchfeld(feld) && norm(feld.value)) {
           e.preventDefault(); e.stopImmediatePropagation();
-          absenden(feld.value);
+          absendenSicher(feld);
         }
         return;
       }
       if (drop && !drop.contains(e.target) && !istSuchfeld(e.target)) dropdownZu();
     }, true);
     window.addEventListener("focusin", function (e) {
-      if (istSuchfeld(e.target)) { laden(); if (norm(e.target.value).length >= 2 && maschine) eingabe(e.target); }
+      if (AUS || !istSuchfeld(e.target)) return;
+      laden();
+      if (norm(e.target.value).length >= 2) eingabe(e.target);
     }, true);
+    // Schon beim Zeigen/Tippen auf die Suche mit dem Laden beginnen (spart Wartezeit)
+    ["pointerover", "touchstart"].forEach(function (typ) {
+      window.addEventListener(typ, function (e) {
+        if (!ladeVersprechen && e.target.closest && e.target.closest("#showSearch, #formSearch, .search-form, [data-search-type]")) laden();
+      }, { capture: true, passive: true });
+    });
     window.addEventListener("resize", function () { if (aktivesFeld && drop && drop.style.display !== "none") positionieren(aktivesFeld); });
     window.addEventListener("scroll", function () { if (aktivesFeld && drop && drop.style.display !== "none") positionieren(aktivesFeld); }, true);
     window.addEventListener("popstate", function () {
@@ -670,26 +723,10 @@
     // Direkt auf /search/… oder mit #suche=… gelandet -> eigene Ergebnisse zeigen
     var m = location.pathname.match(/^\/search\/([^/]+)/);
     var start = m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : (/^#suche=/.test(location.hash) ? decodeURIComponent(location.hash.slice(7)) : "");
-    if (start) laden().then(function () { ergebnisseOeffnen(start, !m); });
+    if (start) laden().then(function () { ergebnisseOeffnen(start, !m); }, function () {});
   }
 
-  laden().then(function (m) {
-    var e = m.e || {};
-    var tx = e.texte || {};
-    T = {
-      kategorien: tx.kategorien || "Kategorien",
-      produkte: tx.produkte || "Produkte",
-      alle_ergebnisse: tx.alle_ergebnisse || "Alle Ergebnisse anzeigen",
-      keine_treffer: tx.keine_treffer || "Leider nichts gefunden.",
-      keine_treffer_hilfe: tx.keine_treffer_hilfe || "",
-      nur_lieferbar: tx.nur_lieferbar || "nur lieferbare",
-      mehr: tx.mehr || "Mehr anzeigen",
-      kontakt_link: e.kontakt_link || ""
-    };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", einhaengen);
-    else einhaengen();
-  }).catch(function (err) {
-    // Index nicht erreichbar: nichts tun, die Lightspeed-Suche bleibt aktiv
-    if (window.console) console.warn("LEDFactory-Suche nicht aktiv:", err);
-  });
+  // Die Suchliste (Index) wird erst geladen, wenn jemand sucht – nicht bei jedem Seitenaufruf.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", einhaengen);
+  else einhaengen();
 })();
