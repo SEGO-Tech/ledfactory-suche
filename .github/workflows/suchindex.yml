@@ -30,6 +30,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Index bauen
+        env:
+          TZ: Europe/Vienna
         run: python3 index_bauen.py --ziel _site/suchindex.json
       - name: Dateien bereitstellen
         run: cp ledsuche.js demo.html verwaltung.html einstellungen.json _site/
