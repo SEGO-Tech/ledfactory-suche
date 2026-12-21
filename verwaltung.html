@@ -56,6 +56,8 @@
     <textarea id="stopp" rows="2"></textarea>
     <p class="hilfe" style="margin-top:10px">Link bei „nichts gefunden“:</p>
     <input type="text" id="kontakt">
+    <p class="hilfe" style="margin-top:10px">Beliebte Suchen (erscheinen beim Klick ins leere Suchfeld, Komma-getrennt, höchstens 10):</p>
+    <textarea id="beliebt" rows="2"></textarea>
   </section>
 
   <section>
@@ -84,6 +86,7 @@
     $("weiter").value = (e.weiterleitungen || []).map(function (r) { return r.suchen.join(", ") + " => " + r.ziel; }).join("\n");
     $("vorne").value = (e.kategorie_vorne || []).map(function (r) { return r.suchen.join(", ") + " => " + r.kategorie; }).join("\n");
     $("stopp").value = (e.stoppwoerter || []).join(", ");
+    $("beliebt").value = (e.beliebte_suchen || []).join(", ");
     $("kontakt").value = e.kontakt_link || "";
     $("geladen").innerHTML = '<span class="ok">geladen</span>';
     testen();
@@ -108,6 +111,7 @@
       return r;
     });
     e.stoppwoerter = liste($("stopp").value);
+    e.beliebte_suchen = $("beliebt").value.split(",").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 10);
     e.kontakt_link = $("kontakt").value.trim();
     return e;
   }

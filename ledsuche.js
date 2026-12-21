@@ -134,6 +134,8 @@
       (r.suchen || []).forEach(function (s) { self.weiter[norm(s)] = r.ziel; });
     });
     this.vorne = {};
+    this.leuchtmittelKat = null;
+    this.kategorien.forEach(function (k) { if (!k.p && /^leuchtmittel$/i.test(k.t)) self.leuchtmittelKat = k.id; });
     (e.kategorie_vorne || []).forEach(function (r) {
       var k = self.katNachUrl[String(r.kategorie || "").replace(/\/+$/, "")];
       if (!k) return;
@@ -179,6 +181,36 @@
     }
     this._cacheWort[key] = r;
     return r;
+  };
+
+  /* ---- Idee 4: "Meinten Sie …?" bei 0 Treffern ---- */
+  Maschine.prototype.vorschlag = function (q) {
+    var self = this, qn = norm(q);
+    var ws = qn.split(" ").filter(Boolean), neu = [], geaendert = false;
+    ws.forEach(function (t) {
+      if (self.stopp[t] || self.inv[t] || /^\d/.test(t) || Object.keys(self.passendeWoerter(t, false)).length) { neu.push(t); return; }
+      var best = null, bestD = 99, bestN = 0, max = Math.min(3, Math.floor(t.length / 3) + 1);
+      if (!self._kandidaten) {
+        // Index-Wörter + Synonyme + Sonderregeln (z. B. "badezimmer" steht in keinem Produktnamen)
+        var extra = Object.keys(self.syn).concat(Object.keys(self.vorne), Object.keys(self.weiter)).filter(function (k) { return k.indexOf(" ") < 0; });
+        self._kandidaten = self.woerter.concat(extra.filter(function (k) { return !self.inv[k]; }));
+      }
+      for (var i = 0; i < self._kandidaten.length; i++) {
+        var w = self._kandidaten[i];
+        if (Math.abs(w.length - t.length) > max || /^\d/.test(w)) continue;
+        var d = abstand(t, w, max);
+        if (d > max) continue;
+        var n = self.inv[w] ? Object.keys(self.inv[w]).length : 500;
+        if (d < bestD || d === bestD && n > bestN) { best = w; bestD = d; bestN = n; }
+      }
+      geaendert = true;
+      if (best) neu.push(best);       // unbekanntes Wort ersetzen …
+    });                                // … oder (ohne Ersatz) weglassen
+    if (!geaendert || !neu.length) return null;
+    var v = neu.join(" ");
+    if (v === qn) return null;
+    var r = this.suchenEinfach(v);
+    return r.produkte.length ? { q: v, n: r.produkte.length } : null;
   };
 
   /* Treffer für eine Wortfolge (alle Wörter müssen vorkommen) -> {pi: score} */
@@ -257,8 +289,81 @@
     return ohne.length ? ohne : stellen;
   };
 
+  /* ---- Idee 3: Ersatz-Finder ("60W Glühbirne", "50W Halogen GU10", "Leuchtstoffröhre 58W") ---- */
+  var ALT_TYPEN = [
+    // [Muster im normalisierten Text, Anzeige, Standard-Sockel, Faktor min, Faktor max]
+    [/halogenstab|stabhalogen|r7s/, "Halogenstab", "R7S", 0.1, 0.2],
+    [/leuchtstoff|neonroehre|roehre|neonlampe/, "Leuchtstoffröhre", "T8", 0.35, 0.6],
+    [/energiespar|sparlampe|kompaktleuchtstoff/, "Energiesparlampe", "E27", 0.5, 0.8],
+    [/halogen/, "Halogen", "GU10", 0.1, 0.17],
+    [/gluehbirne|gluehlampe|gluehbirn|birne|gluehfaden/, "Glühbirne", "E27", 0.1, 0.17]
+  ];
+  var LUMEN_GLUEH = [[25, 230], [40, 470], [60, 806], [75, 1055], [100, 1521], [150, 2452], [200, 3452]];
+  function wattAusTitel(t) {
+    var x = String(t).match(/(?:^|[^\d,.])(\d{1,4}(?:[,.]\d)?)\s?W(?!\/m)(?![a-z])/i);
+    return x ? parseFloat(x[1].replace(",", ".")) : null;
+  }
+  Maschine.prototype.ersatzErkennen = function (q) {
+    var qn = norm(q), typ = null;
+    for (var i = 0; i < ALT_TYPEN.length; i++) if (ALT_TYPEN[i][0].test(qn)) { typ = ALT_TYPEN[i]; break; }
+    if (!typ || /\bled\b/.test(qn)) return null;   // "LED Röhre" ist schon LED
+    var w = qn.match(/(?:^|\s)(\d{1,4})(?:\s?w|\s?watt)(?=\s|$)/);
+    var sockel = qn.match(/(?:^|\s)(e27|e14|gu10|gu5.3|mr16|mr11|g9|g4|r7s|t8|t5|e40|ar111|g53|gx53)(?=\s|$)/);
+    if (!w && !sockel) return null;
+    var watt = w ? +w[1] : null;
+    var so = sockel ? sockel[1].toUpperCase() : typ[2];
+    var e = { typ: typ[1], watt: watt, sockel: so, sockelAngenommen: !sockel };
+    if (watt) {
+      e.min = Math.max(1, Math.floor(watt * typ[3]));
+      e.max = Math.max(e.min + 1, Math.ceil(watt * typ[4]));
+      if (typ[1] === "Glühbirne") {
+        for (var j = 0; j < LUMEN_GLUEH.length; j++) if (watt <= LUMEN_GLUEH[j][0]) { e.lumen = LUMEN_GLUEH[j][1]; break; }
+      }
+      if (typ[1] === "Leuchtstoffröhre") e.laenge = watt <= 18 ? "60 cm" : watt <= 36 ? "120 cm" : watt <= 58 ? "150 cm" : null;
+    }
+    e.text = "Ersatz für " + (watt ? watt + " W " : "") + typ[1] + ": LED" +
+      (watt ? " mit ca. " + e.min + "–" + e.max + " W" : "") + (e.lumen ? " (ca. " + e.lumen + " Lumen)" : "") +
+      ", Sockel " + so + (e.laenge ? ", Länge " + e.laenge : "") + "." +
+      (e.sockelAngenommen && { E27: "E14", GU10: "GU5.3" }[so] ? " Anderer Sockel? Einfach mitschreiben, z. B. „" + (watt || 60) + "W " + typ[1] + " " + { E27: "E14", GU10: "GU5.3" }[so] + "“." : "");
+    return e;
+  };
+
   /* Hauptfunktion */
   Maschine.prototype.suchen = function (q, opt) {
+    var e = this.ersatzErkennen(q);
+    if (!e) {
+      var r0 = this.suchenEinfach(q, opt);
+      if (!r0.produkte.length && !r0.weiterleitung && norm(q).length >= 3) {
+        var v = this.vorschlag(q);
+        if (v) {
+          // Wie bei Google: gleich die Ergebnisse für die korrigierte Suche zeigen
+          var r1 = this.suchenEinfach(v.q, opt);
+          r1.q = q;
+          r1.korrigiert = v.q;
+          return r1;
+        }
+      }
+      return r0;
+    }
+    var self = this;
+    var res = this.suchenEinfach(e.sockel + (e.laenge && e.sockel === "T8" ? " röhre" : ""), opt);
+    var lmKat = this.leuchtmittelKat;
+    var bewertet = res.produkte.map(function (p, i) {
+      var s = res.scores[i].s;
+      var w = wattAusTitel(p.t);
+      if (e.min && w) s *= (w >= e.min && w <= e.max) ? 3 : (w >= e.min * 0.6 && w <= e.max * 1.5) ? 1.5 : 0.5;
+      if (lmKat && p.k && p.k.indexOf(lmKat) >= 0) s *= 2;
+      if (e.laenge && p.t.replace(/\s/g, "").indexOf(e.laenge.replace(/\s/g, "")) >= 0) s *= 1.5;
+      return { p: p, s: s };
+    });
+    bewertet.sort(function (a, b) { return b.s - a.s; });
+    res.produkte = bewertet.map(function (x) { return x.p; });
+    res.scores = bewertet.map(function (x) { return { s: x.s }; });
+    res.q = q;
+    res.ersatz = e;
+    return res;
+  };
+  Maschine.prototype.suchenEinfach = function (q, opt) {
     opt = opt || {};
     var qn = norm(q);
     var res = { q: q, qn: qn, produkte: [], kategorien: [], weiterleitung: null, oder: false };
@@ -383,6 +488,68 @@
   };
   if (NUR_API) return;
 
+  /* ---- Idee 2: Technik-Merkmale aus Produktname (und Beschreibung) lesen ---- */
+  var GRUPPEN = [
+    { id: "S", name: "Sockel" }, { id: "F", name: "Lichtfarbe" }, { id: "IP", name: "Schutzart" },
+    { id: "W", name: "Leistung" }, { id: "V", name: "Spannung" }, { id: "L", name: "Länge" }
+  ];
+  var W_STUFEN = [[5, "bis 5 W"], [10, "6–10 W"], [20, "11–20 W"], [50, "21–50 W"], [100, "51–100 W"], [1e9, "über 100 W"],
+    [5.01, "bis 5 W/m", 1], [10.01, "6–10 W/m", 1], [1e9, "über 10 W/m", 1]];
+  var IP_STUFEN = ["nur innen (bis IP43)", "spritzwassergeschützt (IP44–IP65)", "wasserdicht (IP66–IP68)"];
+  function ipStufe(n) { return IP_STUFEN[n < 44 ? 0 : n <= 65 ? 1 : 2]; }
+  function merkmale(p) {
+    if (p._m) return p._m;
+    var t = p.t || "", d = (p.d || "").slice(0, 400), m = {}, x;
+    function dazu(g, v) { (m[g] = m[g] || []).indexOf(v) < 0 && m[g].push(v); }
+    x = t.match(/\b(E27|E14|GU10|GU5[.,]3|MR16|MR11|G9|G4|G13|AR111|GX53|B22|R7S|E40|G24|GU4|G53|T8|T5)\b/i) ||
+        d.match(/\b(E27|E14|GU10|GU5[.,]3|MR16|MR11|G9|G4|G13|AR111|GX53|B22|R7S|E40|G24|GU4|G53)\b/i);
+    if (x) dazu("S", x[1].toUpperCase().replace(",", "."));
+    var tl = t.toLowerCase();
+    if (/\brgb\b|rgbw|rgb\+|rgb-/.test(tl)) dazu("F", "RGB (farbig)");
+    if (/\bcct\b|lichtfarbe einstellbar|farbtemperatur einstellbar|tunable/.test(tl)) dazu("F", "einstellbar (CCT)");
+    if (/warm-kalt|dual-led|dual white/.test(tl)) dazu("F", "einstellbar (CCT)");
+    else {
+      // Name, sonst die Ausführungen in der Beschreibung ("Erhältlich in 3 Ausführungen: Warmweiß, Kaltweiß")
+      var ausf = (d.match(/Ausführung(?:en)?:([^.]*)/i) || [])[1] || "";
+      var farbtext = /warmwei|neutralwei|kaltwei/.test(tl) ? tl : (tl + " " + ausf.toLowerCase());
+      if (/warmwei|warm wei|extra ?warm/.test(farbtext)) dazu("F", "Warmweiß");
+      if (/neutralwei|naturwei|neutral wei/.test(farbtext)) dazu("F", "Neutralweiß");
+      if (/kaltwei|tageslicht|kalt wei/.test(farbtext)) dazu("F", "Kaltweiß");
+    }
+    (t.match(/(?:^|[^\d])([1-9]\d{3})\s?K\b/g) || []).forEach(function (k) {
+      var n = +k.replace(/\D/g, "");
+      dazu("F", n <= 3300 ? "Warmweiß" : n < 5000 ? "Neutralweiß" : "Kaltweiß");
+    });
+    x = t.match(/\bIP\s?([0-6]\d)\b/i) || d.match(/\bIP\s?([0-6]\d)\b/i);
+    if (x) dazu("IP", ipStufe(+x[1]));
+    else if (/wasserdicht/.test(tl)) dazu("IP", IP_STUFEN[2]);
+    else if (/spritzwasser|wetterfest|strahlwasser|feuchtraum|aussen|außen/.test(tl + " " + d.toLowerCase().slice(0, 120))) dazu("IP", IP_STUFEN[1]);
+    x = t.match(/(?:^|[^\d,.])(\d{1,4}(?:[,.]\d)?)\s?W(\/m)?(?![a-z])/i);
+    if (x) {
+      var w = parseFloat(x[1].replace(",", ".")), proM = x[2] ? 1 : 0;
+      for (var i = 0; i < W_STUFEN.length; i++) {
+        if ((W_STUFEN[i][2] || 0) === proM && w <= W_STUFEN[i][0]) { dazu("W", W_STUFEN[i][1]); break; }
+      }
+    }
+    (t.match(/(?:^|[^\d,.])(12|24|48|230)\s?V(?![a-z])/gi) || []).forEach(function (v) { dazu("V", v.replace(/\D/g, "") + " V"); });
+    x = t.match(/(?:^|[^\d,.])(\d{1,3}(?:[,.]\d{1,2})?)\s?(m|cm)\b/i);
+    if (x) {
+      var cm = parseFloat(x[1].replace(",", ".")) * (x[2].toLowerCase() === "m" ? 100 : 1);
+      if (cm >= 10) dazu("L", cm >= 100 ? (cm / 100).toString().replace(".", ",") + " m" : Math.round(cm) + " cm");
+    }
+    p._m = m;
+    return m;
+  }
+  function laengeWert(v) { return parseFloat(v.replace(",", ".")) * (/ m$/.test(v) ? 100 : 1); }
+  function wertSortieren(g, a, b) {
+    if (g === "W") { var o = W_STUFEN.map(function (x) { return x[1]; }); return o.indexOf(a) - o.indexOf(b); }
+    if (g === "L") return laengeWert(a) - laengeWert(b);
+    if (g === "IP") return IP_STUFEN.indexOf(a) - IP_STUFEN.indexOf(b);
+    if (g === "V") return parseFloat(a.replace(/\D/g, "")) - parseFloat(b.replace(/\D/g, ""));
+    return 0;
+  }
+  if (window.LEDSuche) window.LEDSuche.merkmale = merkmale;
+
   /* ------------------------------------------------------------------ */
   /* Oberfläche                                                           */
   /* ------------------------------------------------------------------ */
@@ -419,6 +586,14 @@
     ".lsx-card .lsx-t{font-size:14px}",
     ".lsx-btn{display:block;margin:20px auto;background:#4c9c9b;color:#fff;border:0;border-radius:4px;padding:10px 22px;font-size:15px;cursor:pointer}",
     "@media (max-width:600px){.lsx-grid{grid-template-columns:1fr 1fr;gap:8px}.lsx-card{padding:6px}.lsx-card .lsx-t{font-size:13px}.lsx-wrap{padding:10px}.lsx-fcats{flex-wrap:nowrap!important;overflow-x:auto;padding-bottom:4px!important}.lsx-fcats .lsx-chip{white-space:nowrap}.lsx-info h2{font-size:18px}.lsx-item img{width:40px;height:40px}}",
+    ".lsx-facets{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}",
+    ".lsx-fg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}",
+    ".lsx-fg>span{font-size:12px;color:#666;min-width:80px;font-weight:600}",
+    ".lsx-fg .lsx-chip{font-size:12px;padding:3px 9px;background:#fff}",
+    ".lsx-fg .lsx-chip.on{background:#4c9c9b;color:#fff}",
+    ".lsx-freset{font-size:12px;color:#4c9c9b;cursor:pointer;text-decoration:underline;background:none;border:0;padding:0}",
+    "@media (max-width:600px){.lsx-fg{flex-wrap:nowrap;overflow-x:auto}.lsx-fg .lsx-chip{white-space:nowrap}.lsx-fg>span{min-width:70px}}",
+    ".lsx-ersatz{background:#fff8e1;border-left:4px solid #f0b400;padding:8px 12px;font-size:13px;color:#333}",
     "body.lsx-aktiv #searchResults{display:none!important}",
     "body.lsx-offen{overflow:hidden}"
   ].join("\n");
@@ -447,6 +622,27 @@
   function gtagEvent(name, daten) {
     try { if (typeof window.gtag === "function") window.gtag("event", name, daten); } catch (e) { /* nichts */ }
   }
+  // Idee 1: Suchen (vor allem ohne Treffer) an Google Analytics melden – nur der Suchbegriff, keine Personendaten.
+  // Jeder Begriff wird pro Seitenaufruf nur einmal gemeldet.
+  var gemeldet = {};
+  function begriff(q) { return String(q || "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 100); }
+  function melden(q, n, wie) {
+    var t = begriff(q);
+    if (norm(t).length < 2 || gemeldet[t + "|" + wie]) return;
+    gemeldet[t + "|" + wie] = 1;
+    if (wie === "enter") gtagEvent("search", { search_term: t, ledsuche_treffer: n });
+    if (n === 0 && !gemeldet[t + "|0"]) {
+      gemeldet[t + "|0"] = 1;
+      gtagEvent("suche_ohne_treffer", { search_term: t, ledsuche_art: wie });
+    }
+  }
+  // Beim Tippen erst melden, wenn der Kunde 2 Sekunden nichts mehr ändert (sonst zählt "spie", "spieg" …)
+  var meldeTimer = null;
+  function spaeterMelden(holeWert, q, res) {
+    clearTimeout(meldeTimer);
+    if (res.produkte.length || res.weiterleitung) return;
+    meldeTimer = setTimeout(function () { if (holeWert() === q) melden(q, 0, "tippen"); }, 2000);
+  }
 
   var drop = null, aktivesFeld = null, auswahl = -1, letzteRes = null;
 
@@ -460,6 +656,8 @@
       drop.addEventListener("mousedown", function (e) { e.preventDefault(); });
     }
     var html = "";
+    if (res.ersatz) html += '<div class="lsx-ersatz">💡 ' + esc(res.ersatz.text) + "</div>";
+    if (res.korrigiert) html += '<div class="lsx-leer" style="padding:8px 14px 0;color:#555">Ergebnisse für <b>' + esc(res.korrigiert) + "</b></div>";
     if (res.weiterleitung) {
       html += '<a class="lsx-more" href="' + esc(res.weiterleitung) + '">Zur passenden Seite →</a>';
     }
@@ -480,7 +678,7 @@
       html += '<a class="lsx-more" data-alle="1">' + esc(T.alle_ergebnisse) + " (" + res.produkte.length + ")</a>";
     } else if (!res.weiterleitung) {
       html += '<div class="lsx-leer">' + esc(T.keine_treffer) + "<br>" +
-        (T.kontakt_link ? '<a href="' + esc(T.kontakt_link) + '">' + esc(T.keine_treffer_hilfe) + "</a>" : "") + "</div>";
+        (T.kontakt_link ? '<a data-wunsch="1" href="' + esc(T.kontakt_link) + '">' + esc(T.keine_treffer_hilfe) + "</a>" : "") + "</div>";
     }
     drop.innerHTML = html;
     auswahl = -1;
@@ -510,6 +708,14 @@
     positionieren(feld);
     drop.style.display = "block";
   }
+  function beliebteZeigen(feld) {
+    var liste = (maschine && maschine.e.beliebte_suchen) || [];
+    if (!liste.length) return;
+    ladeHinweis(feld);
+    drop.innerHTML = '<div class="lsx-h">Beliebte Suchen</div><div class="lsx-cats">' + liste.slice(0, 10).map(function (b) {
+      return '<a class="lsx-chip" href="#" data-beliebt="1" data-vorschlag="' + esc(b) + '">' + esc(b) + "</a>";
+    }).join("") + "</div>";
+  }
   function dropdownZu() { if (drop) drop.style.display = "none"; auswahl = -1; }
 
   var timer = null;
@@ -525,7 +731,9 @@
         laden().then(function () { if (feld.value === q) eingabe(feld); }, function () {});
         return;
       }
-      dropdownZeigen(feld, maschine.suchen(q, { live: true }));
+      var res = maschine.suchen(q, { live: true });
+      dropdownZeigen(feld, res);
+      spaeterMelden(function () { return feld.value; }, q, res);
     }, 90);
   }
 
@@ -539,14 +747,14 @@
   function absenden(q) {
     if (!maschine) return false;
     var res = maschine.suchen(q);
-    gtagEvent("search", { search_term: q, ledsuche_treffer: res.produkte.length });
+    melden(q, res.produkte.length, "enter");
     if (res.weiterleitung) { window.location.href = res.weiterleitung; return true; }
     ergebnisseOeffnen(q);
     return true;
   }
 
   /* ---- Ergebnisseite (Ebene über dem Shop) ---- */
-  var layer = null, zustand = null;
+  var layer = null, zustand = null, layerQ = null;
   function ergebnisseOeffnen(q, ohneVerlauf) {
     if (!maschine) return;
     dropdownZu();
@@ -557,7 +765,7 @@
       layer.setAttribute("aria-label", "Suchergebnisse");
       layer.innerHTML =
         '<div class="lsx-top"><input type="search" aria-label="Suche" autocomplete="off"><button class="lsx-x" aria-label="Schließen">×</button></div>' +
-        '<div class="lsx-wrap"><div class="lsx-info"></div><div class="lsx-cats lsx-fcats" style="padding:0;margin:10px 0"></div>' +
+        '<div class="lsx-wrap"><div class="lsx-info"></div><div class="lsx-cats lsx-fcats" style="padding:0;margin:10px 0"></div><div class="lsx-facets"></div>' +
         '<div class="lsx-bar"><label><input type="checkbox" class="lsx-lief"> ' + esc(T.nur_lieferbar) + '</label>' +
         '<select class="lsx-sort"><option value="r">Relevanz</option><option value="pa">Preis aufsteigend</option><option value="pd">Preis absteigend</option><option value="n">Name A–Z</option></select></div>' +
         '<div class="lsx-grid"></div><button class="lsx-btn lsx-mehr">' + esc(T.mehr) + "</button></div>";
@@ -566,7 +774,7 @@
       var t2 = null;
       inp.addEventListener("input", function () {
         clearTimeout(t2);
-        t2 = setTimeout(function () { zustand.q = inp.value; zustand.kat = null; zustand.n = PRO_SEITE; layerZeichnen(); }, 200);
+        t2 = setTimeout(function () { zustand.q = inp.value; zustand.kat = null; zustand.f = {}; zustand.n = PRO_SEITE; layerZeichnen(); }, 200);
       });
       inp.addEventListener("keydown", function (e) {
         if (e.key === "Enter") { var r = maschine.suchen(inp.value); if (r.weiterleitung) location.href = r.weiterleitung; }
@@ -576,6 +784,18 @@
       layer.querySelector(".lsx-sort").addEventListener("change", function (e) { zustand.sort = e.target.value; zustand.n = PRO_SEITE; layerZeichnen(); });
       layer.querySelector(".lsx-lief").addEventListener("change", function (e) { zustand.lief = e.target.checked; zustand.n = PRO_SEITE; layerZeichnen(); });
       layer.querySelector(".lsx-mehr").addEventListener("click", function () { zustand.n += PRO_SEITE; layerZeichnen(); });
+      layer.querySelector(".lsx-facets").addEventListener("click", function (e) {
+        var c = e.target.closest("[data-fg]");
+        if (e.target.closest(".lsx-freset")) { zustand.f = {}; zustand.n = PRO_SEITE; layerZeichnen(); return; }
+        if (!c) return;
+        e.preventDefault();
+        var g = c.getAttribute("data-fg"), v = c.getAttribute("data-fv");
+        var sel = zustand.f[g] = zustand.f[g] || {};
+        if (sel[v]) delete sel[v]; else sel[v] = 1;
+        if (!Object.keys(sel).length) delete zustand.f[g];
+        zustand.n = PRO_SEITE;
+        layerZeichnen();
+      });
       layer.querySelector(".lsx-fcats").addEventListener("click", function (e) {
         var c = e.target.closest("[data-kat]");
         if (!c) return;
@@ -586,7 +806,7 @@
         layerZeichnen();
       });
     }
-    zustand = { q: q, kat: null, sort: "r", lief: false, n: PRO_SEITE };
+    zustand = { q: q, kat: null, sort: "r", lief: false, n: PRO_SEITE, f: {} };
     layer.querySelector(".lsx-top input").value = q;
     layer.querySelector(".lsx-sort").value = "r";
     layer.querySelector(".lsx-lief").checked = false;
@@ -606,6 +826,7 @@
   }
   function layerZeichnen() {
     var res = maschine.suchen(zustand.q);
+    if (layerQ !== zustand.q) { layerQ = zustand.q; spaeterMelden(function () { return zustand && zustand.q; }, zustand.q, res); }
     var liste = res.produkte.slice();
     // Kategorie-Filter aus den Treffern
     var zaehl = {};
@@ -613,6 +834,36 @@
     var filterKats = res.kategorien.filter(function (k) { return zaehl[k.id]; }).slice(0, 10);
     if (zustand.kat) liste = liste.filter(function (p) { return p.k && p.k.indexOf(zustand.kat) >= 0; });
     if (zustand.lief) liste = liste.filter(function (p) { return p.a; });
+    // Technik-Filter: innerhalb einer Gruppe "oder", zwischen Gruppen "und"
+    function passt(p, ohne) {
+      var m = merkmale(p);
+      return Object.keys(zustand.f).every(function (g) {
+        if (g === ohne) return true;
+        return (m[g] || []).some(function (v) { return zustand.f[g][v]; });
+      });
+    }
+    var vorFacetten = liste;
+    var facettenHtml = "";
+    GRUPPEN.forEach(function (gr) {
+      var basis = vorFacetten.filter(function (p) { return passt(p, gr.id); });
+      var z = {}, mit = 0;
+      basis.forEach(function (p) {
+        var vs = merkmale(p)[gr.id];
+        if (vs && vs.length) { mit++; vs.forEach(function (v) { z[v] = (z[v] || 0) + 1; }); }
+      });
+      var werte = Object.keys(z);
+      var aktiv = zustand.f[gr.id];
+      // nur sinnvolle Gruppen: mind. 2 Werte und mind. 20 % der Treffer haben das Merkmal (oder schon gewählt)
+      if (!aktiv && (werte.length < 2 || mit < Math.max(2, basis.length * 0.2))) return;
+      werte.sort(function (a, b) { return wertSortieren(gr.id, a, b) || z[b] - z[a]; });
+      if (gr.id === "S" || gr.id === "F") werte.sort(function (a, b) { return z[b] - z[a]; });
+      facettenHtml += '<div class="lsx-fg"><span>' + esc(gr.name) + "</span>" + werte.slice(0, 10).map(function (v) {
+        return '<a class="lsx-chip' + (aktiv && aktiv[v] ? " on" : "") + '" data-fg="' + gr.id + '" data-fv="' + esc(v) + '">' + esc(v) + " (" + z[v] + ")</a>";
+      }).join("") + "</div>";
+    });
+    if (Object.keys(zustand.f).length) facettenHtml += '<div><button class="lsx-freset">Technik-Filter zurücksetzen</button></div>';
+    liste = liste.filter(function (p) { return passt(p); });
+    layer.querySelector(".lsx-facets").innerHTML = facettenHtml;
     if (zustand.sort === "pa") liste.sort(function (a, b) { return a.pr - b.pr; });
     if (zustand.sort === "pd") liste.sort(function (a, b) { return b.pr - a.pr; });
     if (zustand.sort === "n") liste.sort(function (a, b) { return a.t.localeCompare(b.t, "de"); });
@@ -621,9 +872,11 @@
     if (!norm(zustand.q)) info.innerHTML = "";
     else if (!liste.length) {
       info.innerHTML = "<h2 style=\"margin:4px 0\">" + esc(T.keine_treffer) + "</h2>" +
-        (T.kontakt_link ? '<p><a style="color:#4c9c9b" href="' + esc(T.kontakt_link) + '">' + esc(T.keine_treffer_hilfe) + "</a></p>" : "");
+        (T.kontakt_link ? '<p><a data-wunsch="1" style="color:#4c9c9b" href="' + esc(T.kontakt_link) + '">' + esc(T.keine_treffer_hilfe) + "</a></p>" : "");
     } else {
       info.innerHTML = "<h2 style=\"margin:4px 0\">" + liste.length + " Ergebnisse für „" + esc(zustand.q) + "“</h2>" +
+        (res.ersatz ? '<div class="lsx-ersatz" style="margin:8px 0">💡 ' + esc(res.ersatz.text) + "</div>" : "") +
+        (res.korrigiert ? '<p style="color:#555;margin:2px 0">Meinten Sie <b>' + esc(res.korrigiert) + "</b>? Es werden Ergebnisse dafür angezeigt.</p>" : "") +
         (res.oder ? '<p style="color:#888;margin:2px 0">Keine Produkte mit allen Suchwörtern – ähnliche Treffer:</p>' : "") +
         (res.weiterleitung ? '<p><a style="color:#4c9c9b" href="' + esc(res.weiterleitung) + '">Zur passenden Themenseite →</a></p>' : "");
     }
@@ -690,6 +943,22 @@
     }, true);
     // Lupe im Theme ruft $(form).submit() auf (jQuery, ohne submit-Event im Browser)
     window.addEventListener("click", function (e) {
+      var vs = e.target.closest && e.target.closest("[data-vorschlag]");
+      if (vs) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        var neuQ = vs.getAttribute("data-vorschlag");
+        if (vs.hasAttribute("data-beliebt")) gtagEvent("suche_beliebt_klick", { search_term: begriff(neuQ) });
+        if (layer && layer.style.display !== "none") {
+          zustand.q = neuQ; zustand.kat = null; zustand.f = {}; zustand.n = PRO_SEITE;
+          layer.querySelector(".lsx-top input").value = neuQ; layerZeichnen();
+        } else if (aktivesFeld) {
+          aktivesFeld.value = neuQ; aktivesFeld.focus(); eingabe(aktivesFeld);
+        }
+        return;
+      }
+      if (e.target.closest && e.target.closest("[data-wunsch]")) {
+        gtagEvent("suche_kundenwunsch", { search_term: begriff(zustand && layer && layer.style.display !== "none" ? zustand.q : (aktivesFeld && aktivesFeld.value)) });
+      }
       var lupe = e.target.closest && e.target.closest(".search-icon");
       if (lupe && !AUS) {
         var f = lupe.closest("form");
@@ -704,8 +973,12 @@
     }, true);
     window.addEventListener("focusin", function (e) {
       if (AUS || !istSuchfeld(e.target)) return;
-      laden();
-      if (norm(e.target.value).length >= 2) eingabe(e.target);
+      var feld = e.target;
+      aktivesFeld = feld;
+      laden().then(function () {
+        if (document.activeElement === feld && !norm(feld.value)) beliebteZeigen(feld);
+      }, function () {});
+      if (norm(feld.value).length >= 2) eingabe(feld);
     }, true);
     // Schon beim Zeigen/Tippen auf die Suche mit dem Laden beginnen (spart Wartezeit)
     ["pointerover", "touchstart"].forEach(function (typ) {
